@@ -88,5 +88,14 @@ async function drain() {
   handlers.alarm({name: 'reconnect-helper'});
   send('ready');
   assert.equal(badge, '');
+  const before = visits.length;
+  chrome.windows.getLastFocused = async () => ({id: 1, focused: false});
+  send('next', 'previous', 'release');
+  await drain();
+  assert.equal(visits.length, before, 'A background profile must ignore relayed shortcuts');
+  chrome.windows.getLastFocused = async () => ({id: 1, focused: true});
+  send('next');
+  await drain();
+  assert.equal(visits.length, before + 1, 'The focused profile should handle a relayed shortcut once');
   console.log('MRU, ordered release, reverse cycling, focus change, manual selection and reconnect passed');
 })().catch(error => {console.error(error); process.exitCode = 1;});

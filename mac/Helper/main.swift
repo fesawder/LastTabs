@@ -32,10 +32,19 @@ private final class LastTabsHelper {
         NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.google.Chrome"
     }
 
+    private let shortcutEvent = Notification.Name("local.lasttabs.helper.shortcut")
+
+    // Chrome starts one host per profile. Only the first tap receives the consumed
+    // keystroke; relay its ordered commands to every host in the login session.
+    private func relay(_ command: String) {
+        DistributedNotificationCenter.default().postNotificationName(
+            shortcutEvent, object: command, userInfo: nil, deliverImmediately: true)
+    }
+
     private func finish() {
         guard cycling else { return }
         cycling = false
-        send("release")
+        relay("release")
     }
 
     private func receive(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
@@ -68,7 +77,7 @@ private final class LastTabsHelper {
 
         consumedQ = true
         cycling = true
-        send(event.flags.contains(.maskShift) ? "previous" : "next")
+        relay(event.flags.contains(.maskShift) ? "previous" : "next")
         return nil
     }
 
@@ -118,6 +127,10 @@ private final class LastTabsHelper {
         ) { [weak self] notification in
             let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             if app?.bundleIdentifier != "com.google.Chrome" { self?.finish() }
+        }
+        DistributedNotificationCenter.default().addObserver(forName: shortcutEvent, object: nil, queue: .main) { [weak self] note in
+            guard let command = note.object as? String, ["next", "previous", "release"].contains(command) else { return }
+            self?.send(command)
         }
         updateTap()
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in

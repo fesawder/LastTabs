@@ -40,6 +40,17 @@ struct SetupFiles {
         registration.deletingLastPathComponent().deletingLastPathComponent()
     }
 
+    func profileChoices() -> [(String, String)] {
+        guard let local = try? readJSON(chromeFolder.appendingPathComponent("Local State")),
+              let profile = local["profile"] as? [String: Any],
+              let cache = profile["info_cache"] as? [String: [String: Any]] else { return [] }
+        return cache.keys.sorted().compactMap { folder in
+            guard folder == "Default" || folder.hasPrefix("Profile "), !folder.contains("/") else { return nil }
+            let name = cache[folder]?["name"] as? String ?? folder
+            return (folder, name)
+        }
+    }
+
     func chromeState(in selectedFolder: URL? = nil) -> ChromeState {
         let chrome = selectedFolder ?? chromeFolder
         guard let host = try? readJSON(resources.appendingPathComponent("host.json")),
@@ -205,13 +216,18 @@ final class SetupApp: NSObject, NSApplicationDelegate {
         window.center()
         let title = heading
         title.font = .systemFont(ofSize: 24, weight: .semibold)
-        let rows = [title, status, draggable, nextButton, removeHelper]
+        let rows = [title, status, profilePicker, draggable, nextButton, removeHelper]
+        profilePicker.isHidden = true
         draggable.isHidden = true
         draggable.imageScaling = .scaleProportionallyUpOrDown
         draggable.widthAnchor.constraint(equalToConstant: 56).isActive = true
         draggable.heightAnchor.constraint(equalToConstant: 56).isActive = true
         window.isMovableByWindowBackground = true
         status.stringValue = "Помощник для Mac определяет, когда ты отпускаешь Option. Сначала установим его, затем подключим Chrome."
+        if setup.helperRegistered {
+            nextButton.title = "Добавить LastTabs в профиль Chrome…"
+            status.stringValue = "Помощник уже установлен. Выбери профиль, в котором нужен LastTabs."
+        }
         let stack = NSStackView(views: rows)
         stack.orientation = .vertical
         stack.alignment = .leading
@@ -241,6 +257,7 @@ final class SetupApp: NSObject, NSApplicationDelegate {
     }
 
     private let heading = NSTextField(labelWithString: "Настройка LastTabs")
+    private let profilePicker = NSPopUpButton()
     private let draggable = DraggableFile()
     private var step = 0
     private lazy var nextButton = button("1 из 3 · Установить помощник", #selector(advance))
@@ -253,7 +270,9 @@ final class SetupApp: NSObject, NSApplicationDelegate {
         if let removal { advanceRemoval(removal); return }
         switch step {
         case 0:
+            let registered = setup.helperRegistered
             do { try setup.install() } catch { status.stringValue = error.localizedDescription; return }
+            if registered { showChromeStep(); return }
             heading.stringValue = "2 из 3 · Разрешение macOS"
             status.stringValue = "Помощник установлен. В настройках включи LastTabs Helper. Если его нет в списке, перетащи туда иконку из этого окна."
             draggable.file = setup.helper
@@ -268,18 +287,11 @@ final class SetupApp: NSObject, NSApplicationDelegate {
             nextButton.title = "Разрешение включено → Далее"
             step = 2
         case 2:
-            if case .installed = setup.chromeState() {
-                finishWizard()
-                return
-            }
-            heading.stringValue = "3 из 3 · Расширение Chrome"
-            draggable.file = setup.extensionFolder
-            status.stringValue = "В Chrome включи «Режим разработчика» справа сверху. Затем перетащи папку из этого окна на страницу расширений."
-            nextButton.title = "Открыть расширения Chrome"
-            step = 3
+            showChromeStep()
         case 3:
             pinBesideDestination()
-            openChrome()
+            guard openChosenProfile() else { return }
+            profilePicker.isHidden = true
             nextButton.title = "Вижу Last Tabs в Chrome → Далее"
             step = 4
         case 4:
@@ -288,6 +300,38 @@ final class SetupApp: NSObject, NSApplicationDelegate {
             NSApp.terminate(nil)
         }
         refresh()
+    }
+
+    private func showChromeStep() {
+        heading.stringValue = "Расширение Chrome"
+        profilePicker.removeAllItems()
+        for (folder, name) in setup.profileChoices() {
+            profilePicker.addItem(withTitle: name + " (" + folder + ")")
+            profilePicker.lastItem?.representedObject = folder
+        }
+        profilePicker.isHidden = profilePicker.numberOfItems == 0
+        let instruction = profilePicker.isHidden ? "Выбери нужный профиль в Chrome." : "Выбери профиль ниже."
+        status.stringValue = instruction + " На странице расширений включи режим разработчика и перетащи туда папку из этого окна."
+        draggable.file = setup.extensionFolder
+        nextButton.title = "Открыть расширения Chrome"
+        step = 3
+    }
+
+    private func openChosenProfile() -> Bool {
+        guard let folder = profilePicker.selectedItem?.representedObject as? String else {
+            openChrome()
+            return true
+        }
+        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome"),
+              let executable = Bundle(url: app)?.executableURL else {
+            status.stringValue = "Google Chrome не найден."
+            return false
+        }
+        let chrome = Process()
+        chrome.executableURL = executable
+        chrome.arguments = ["--profile-directory=" + folder, "chrome://extensions/"]
+        do { try chrome.run(); return true }
+        catch { status.stringValue = error.localizedDescription; return false }
     }
 
     private func pinBesideDestination() {
@@ -399,6 +443,7 @@ final class SetupApp: NSObject, NSApplicationDelegate {
     private var removal: Removal?
 
     @objc private func remove() {
+        profilePicker.isHidden = true
         if removal != nil {
             NSApp.terminate(nil)
             return
@@ -410,7 +455,7 @@ final class SetupApp: NSObject, NSApplicationDelegate {
         } else {
             removal = .chrome
             heading.stringValue = "1 из 2 · Расширение Chrome"
-            status.stringValue = "В Chrome нажми «Удалить» на карточке Last Tabs и подтверди. Это окно останется рядом."
+            status.stringValue = "В каждом профиле с LastTabs нажми «Удалить» на карточке расширения. Это окно останется рядом."
             nextButton.title = "Открыть расширения Chrome"
         }
         refresh()
