@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Last Tabs",
+  "version": "1.0.0",
+  "description": "Нажми и отпусти Option+Q, чтобы прыгать между двумя последними вкладками. Удерживай Option и нажимай Q, чтобы листать вкладки.",
+  "minimum_chrome_version": "120",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA+E/dsI1s+Rn9HmQw3CBWOpenrslMQLkhxpI2rIAFXhvJak328wStYj6FCGZFxij/MtNXVvCwQGv3Pb5qzqu3xgWMNyZgv9t+mGS2sCQCMayxPA4tgOxAOT1pDHl6u3NRw327uagxcbIy9e90j8PWrY49ukoDNhtar3u5qLgl0HfP/SlyDvUkJMrkxN9eacM0klZNBtCqSownA2ivfneafxqviPHKORr98jUTJxy3YriEyd3dPOYWOl/L9UXACkNjgQCNv7zFe9UwH+Rufuaz/quuce99i1OMS55pzR3ZtvwXavZ98UVU4GqDsvslqRlty0AsQo03MwLwR1wUeGxh0wIDAQAB",
+  "permissions": [
+    "storage",
+    "nativeMessaging",
+    "alarms"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Last Tabs"
+  }
+}

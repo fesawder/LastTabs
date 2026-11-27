@@ -1,0 +1,8 @@
+{
+  "name": "local.lasttabs.helper",
+  "description": "LastTabs macOS Helper",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://gmblbmpmjjngelbblmjjfjiolhcigkia/"
+  ]
+}
